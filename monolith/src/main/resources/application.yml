@@ -1,0 +1,86 @@
+spring:
+  application:
+    name: monolith
+  # Infra lifecycle is managed externally (docker-compose.infra.yml); never auto-manage it here.
+  docker:
+    compose:
+      enabled: false
+
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:platform}
+    username: ${POSTGRES_USER:platform}
+    password: ${POSTGRES_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/chat}
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:platform}
+    password: ${RABBITMQ_PASSWORD}
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    consumer:
+      group-id: ${KAFKA_CONSUMER_GROUP:platform-monolith}
+      auto-offset-reset: earliest
+    listener:
+      missing-topics-fatal: false
+
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID:dummy-google-client-id}
+            client-secret: ${GOOGLE_CLIENT_SECRET:dummy-google-client-secret}
+            scope: openid, profile, email
+          github:
+            client-id: ${GITHUB_CLIENT_ID:dummy-github-client-id}
+            client-secret: ${GITHUB_CLIENT_SECRET:dummy-github-client-secret}
+            scope: read:user, user:email
+
+server:
+  port: 8080
+
+# Application-specific settings (read by @ConfigurationProperties / @Value beans).
+app:
+  # Redis connection is built programmatically in RedisConfig (standalone|sentinel)
+  # so a single code path supports both the single and HA infra layouts.
+  redis:
+    mode: ${REDIS_MODE:standalone}
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
+    sentinel:
+      master: ${REDIS_SENTINEL_MASTER:platform-master}
+      nodes: ${REDIS_SENTINEL_NODES:}
+  jwt:
+    secret: ${JWT_SECRET}
+    access-token-ttl: ${JWT_ACCESS_TTL:PT30M}
+    refresh-token-ttl: ${JWT_REFRESH_TTL:P14D}
+  oauth2:
+    # Frontend URL that the login success handler redirects to with the issued tokens.
+    redirect-uri: ${OAUTH2_REDIRECT_URI:http://localhost:8080/login/success}
+  opensearch:
+    uris: ${OPENSEARCH_URIS:http://localhost:9200}
+    user-activity-index: user-activity
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+  endpoint:
+    health:
+      show-details: when_authorized

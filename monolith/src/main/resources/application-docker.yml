@@ -1,0 +1,20 @@
+# docker profile — app runs as a container on the platform-net network and reaches
+# middleware by service name. Values are still env-overridable; the defaults below match
+# the service names in docker-compose.infra.yml so the container works with only
+# SPRING_PROFILES_ACTIVE=docker plus the required secrets set.
+spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:postgres}:${POSTGRES_PORT:5432}/${POSTGRES_DB:platform}
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://mongodb:27017/chat}
+    redis:
+      host: ${REDIS_HOST:redis}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:rabbitmq}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
+
+app:
+  opensearch:
+    uris: ${OPENSEARCH_URIS:http://opensearch:9200}
