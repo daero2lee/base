@@ -1,0 +1,83 @@
+package com.dweax.platform.user.service;
+
+import com.dweax.platform.common.exception.BusinessException;
+import com.dweax.platform.common.exception.ErrorCode;
+import com.dweax.platform.user.domain.Role;
+import com.dweax.platform.user.domain.User;
+import com.dweax.platform.user.dto.UserCreateRequest;
+import com.dweax.platform.user.dto.UserResponse;
+import com.dweax.platform.user.dto.UserUpdateRequest;
+import com.dweax.platform.user.repository.UserRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Application service for user CRUD operations. */
+@Service
+@Transactional(readOnly = true)
+public class UserService {
+
+    private final UserRepository userRepository;
+
+    public UserService(UserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
+
+    /**
+     * Creates a new user.
+     *
+     * @throws BusinessException if the email is already registered
+     */
+    @Transactional
+    public UserResponse create(UserCreateRequest request) {
+        if (userRepository.existsByEmail(request.email())) {
+            throw new BusinessException(ErrorCode.EMAIL_ALREADY_EXISTS);
+        }
+        Role role = request.role() != null ? request.role() : Role.USER;
+        User user = userRepository.save(
+                new User(request.email(), request.nickname(), request.provider(), role));
+        return UserResponse.from(user);
+    }
+
+    /**
+     * Returns a single user.
+     *
+     * @throws BusinessException if no user has the given id
+     */
+    public UserResponse get(Long id) {
+        return UserResponse.from(findOrThrow(id));
+    }
+
+    /** Returns a page of users. */
+    public Page<UserResponse> list(Pageable pageable) {
+        return userRepository.findAll(pageable).map(UserResponse::from);
+    }
+
+    /**
+     * Updates mutable fields of a user.
+     *
+     * @throws BusinessException if no user has the given id
+     */
+    @Transactional
+    public UserResponse update(Long id, UserUpdateRequest request) {
+        User user = findOrThrow(id);
+        user.update(request.nickname(), request.role());
+        return UserResponse.from(user);
+    }
+
+    /**
+     * Deletes a user.
+     *
+     * @throws BusinessException if no user has the given id
+     */
+    @Transactional
+    public void delete(Long id) {
+        userRepository.delete(findOrThrow(id));
+    }
+
+    private User findOrThrow(Long id) {
+        return userRepository.findById(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+    }
+}
