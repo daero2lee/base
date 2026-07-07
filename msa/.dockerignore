@@ -1,5 +1,11 @@
+# Exclude build outputs and caches at any module depth so the in-container build starts clean.
 build/
+**/build/
 .gradle/
+**/.gradle/
 *.log
 .idea/
 .DS_Store
+# Never send secrets into the build context.
+.env
+*.env
