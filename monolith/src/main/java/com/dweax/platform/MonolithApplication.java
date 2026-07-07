@@ -2,6 +2,7 @@ package com.dweax.platform;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 
 /**
  * Entry point for the monolithic platform base application.
@@ -11,6 +12,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  * package-by-domain layout so individual domains can later be swapped out.
  */
 @SpringBootApplication
+@ConfigurationPropertiesScan
 public class MonolithApplication {
 
     public static void main(String[] args) {

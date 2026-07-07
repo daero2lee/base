@@ -2,6 +2,7 @@ package com.dweax.platform.user.service;
 
 import com.dweax.platform.common.exception.BusinessException;
 import com.dweax.platform.common.exception.ErrorCode;
+import com.dweax.platform.user.domain.Provider;
 import com.dweax.platform.user.domain.Role;
 import com.dweax.platform.user.domain.User;
 import com.dweax.platform.user.dto.UserCreateRequest;
@@ -38,6 +39,21 @@ public class UserService {
         User user = userRepository.save(
                 new User(request.email(), request.nickname(), request.provider(), role));
         return UserResponse.from(user);
+    }
+
+    /**
+     * Creates the user on first OAuth2 login or refreshes the nickname on subsequent logins,
+     * keyed by email. Returns the persisted entity.
+     */
+    @Transactional
+    public User upsertOnLogin(String email, String nickname, Provider provider) {
+        return userRepository.findByEmail(email)
+                .map(existing -> {
+                    existing.update(nickname, null);
+                    return existing;
+                })
+                .orElseGet(() -> userRepository.save(
+                        new User(email, nickname, provider, Role.USER)));
     }
 
     /**
