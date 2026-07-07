@@ -87,6 +87,24 @@ docker compose -f docker-compose.infra-ha.yml down
 | OpenSearch | `localhost:9200` (single-node) | `localhost:9200`(node-1) + `:9201`(node-2) 2노드 클러스터 |
 | Dashboards | `localhost:5601` | `localhost:5601` |
 
+## MSA 실행 (`msa/`)
+
+```bash
+cd msa
+./gradlew build                # 전 모듈 빌드
+
+# 인프라가 이미 단독 기동 중이면 앱만 올린다 (인프라 재생성 방지):
+docker compose --env-file ../.env up -d --build --no-deps \
+  auth-service user-service chat-service notification-service search-service gateway-service
+
+# 인프라까지 한 번에 (초기 구동):
+docker compose --env-file ../.env up -d --build
+
+docker compose --env-file ../.env down   # 앱 컨테이너만 정리 (인프라 프로젝트는 유지)
+```
+
+호스트에 노출되는 서비스는 gateway(`:8080`) 하나다. 채팅 테스트 페이지: `http://localhost:8080/chat.html`
+
 ### 앱의 단일 ↔ HA 전환
 
 앱(`monolith`/`msa`)은 접속 정보를 전부 환경변수로 받으므로, compose 의 `environment` 값만 교체하면 된다.
