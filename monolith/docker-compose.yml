@@ -1,0 +1,71 @@
+# Monolith app + shared infra. The infra is reused from the root single-node compose via
+# `include`, so this file only adds the application container.
+# Run from the repo root, pointing at the root .env (this file lives in monolith/, so the
+# root .env must be passed explicitly):
+#   docker compose -f monolith/docker-compose.yml --env-file .env up -d --build
+
+name: platform-monolith
+
+include:
+  - ../docker-compose.infra.yml
+
+services:
+  monolith:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: platform/monolith:latest
+    container_name: monolith
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      # PostgreSQL
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # MongoDB
+      MONGODB_URI: mongodb://mongodb:27017/chat
+      # Redis (single infra = standalone)
+      REDIS_MODE: standalone
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      # RabbitMQ
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      # Kafka (container-internal listener)
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # OpenSearch
+      OPENSEARCH_URIS: http://opensearch:9200
+      # JWT (required)
+      JWT_SECRET: ${JWT_SECRET}
+      # OAuth2 client credentials (dummy values are fine for context startup)
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-dummy-google-client-id}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-dummy-google-client-secret}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-dummy-github-client-id}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-dummy-github-client-secret}
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      opensearch:
+        condition: service_healthy
+    networks:
+      - platform-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/actuator/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
