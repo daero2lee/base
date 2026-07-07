@@ -55,8 +55,11 @@ dependencies {
     runtimeOnly "io.jsonwebtoken:jjwt-impl:${jjwtVersion}"
     runtimeOnly "io.jsonwebtoken:jjwt-jackson:${jjwtVersion}"
 
-    // OpenSearch java client (2.x — matches the 2.19.1 server; httpclient5 managed by Boot BOM)
+    // OpenSearch java client (2.x — matches the 2.19.1 server). Its Apache HttpClient5 transport
+    // deps are optional in the client POM, so declare them explicitly (versions from the Boot BOM).
     implementation "org.opensearch.client:opensearch-java:${opensearchJavaVersion}"
+    implementation 'org.apache.httpcomponents.client5:httpclient5'
+    implementation 'org.apache.httpcomponents.core5:httpcore5'
 
     // Database driver
     runtimeOnly 'org.postgresql:postgresql'

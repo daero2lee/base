@@ -10,6 +10,7 @@ import com.dweax.platform.user.dto.UserResponse;
 import com.dweax.platform.user.dto.UserUpdateRequest;
 import com.dweax.platform.user.repository.UserRepository;
 import com.dweax.platform.notification.messaging.NotificationPublisher;
+import com.dweax.platform.search.messaging.UserActivityProducer;
 import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
@@ -25,7 +26,9 @@ class UserServiceTest {
 
     private final UserRepository userRepository = mock(UserRepository.class);
     private final NotificationPublisher notificationPublisher = mock(NotificationPublisher.class);
-    private final UserService userService = new UserService(userRepository, notificationPublisher);
+    private final UserActivityProducer userActivityProducer = mock(UserActivityProducer.class);
+    private final UserService userService =
+            new UserService(userRepository, notificationPublisher, userActivityProducer);
 
     @Test
     void create_defaultsRoleToUser_whenNotProvided() {
