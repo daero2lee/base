@@ -1,0 +1,11 @@
+# docker profile — runs as a container on platform-net and reaches middleware by service name.
+spring:
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://mongodb:27017/chat}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:rabbitmq}
+
+app:
+  redis:
+    host: ${REDIS_HOST:redis}

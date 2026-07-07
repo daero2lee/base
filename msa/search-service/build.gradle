@@ -1,0 +1,24 @@
+// search-service: consumes the user-activity Kafka stream, indexes it into OpenSearch and serves
+// a search API behind the gateway.
+plugins {
+    id 'org.springframework.boot'
+    id 'io.spring.dependency-management'
+}
+
+dependencies {
+    implementation project(':common')
+
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.springframework.kafka:spring-kafka'
+
+    // OpenSearch java client (2.x — matches the 2.19.1 server). Its Apache HttpClient5 transport
+    // deps are optional in the client POM, so declare them explicitly (versions from the Boot BOM).
+    implementation "org.opensearch.client:opensearch-java:${opensearchJavaVersion}"
+    implementation 'org.apache.httpcomponents.client5:httpclient5'
+    implementation 'org.apache.httpcomponents.core5:httpcore5'
+}
+
+tasks.named('jar') {
+    enabled = false
+}

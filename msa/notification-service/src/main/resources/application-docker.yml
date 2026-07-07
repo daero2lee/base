@@ -1,0 +1,6 @@
+# docker profile — runs as a container on platform-net and reaches middleware by service name.
+spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:postgres}:${POSTGRES_PORT:5432}/${NOTIFICATION_DB:user}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:rabbitmq}

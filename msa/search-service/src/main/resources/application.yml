@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: search-service
+  docker:
+    compose:
+      enabled: false
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    consumer:
+      group-id: ${KAFKA_CONSUMER_GROUP:search-service}
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: com.dweax.common.event
+    listener:
+      missing-topics-fatal: false
+
+server:
+  port: 8085
+
+app:
+  opensearch:
+    uris: ${OPENSEARCH_URIS:http://localhost:9200}
+    user-activity-index: user-activity
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+  endpoint:
+    health:
+      show-details: when_authorized

@@ -1,0 +1,9 @@
+rootProject.name = 'msa'
+
+include 'common'
+include 'auth-service'
+include 'user-service'
+include 'gateway-service'
+include 'chat-service'
+include 'notification-service'
+include 'search-service'

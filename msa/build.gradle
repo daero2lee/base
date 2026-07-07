@@ -1,0 +1,59 @@
+// Root build for the MSA multi-module project. Common plugins, toolchain, BOMs and shared
+// test/lombok wiring live here (subprojects block); each module's own build.gradle declares
+// only its dependencies. The Spring Boot plugin is applied per service module (not to the
+// library `common` module), so bootJar is enabled only where an executable jar is wanted.
+plugins {
+    id 'org.springframework.boot' version '3.5.15' apply false
+    id 'io.spring.dependency-management' version '1.1.7' apply false
+}
+
+ext {
+    // Spring Cloud 2025.0.3 (Northfields) — the release train aligned with Spring Boot 3.5.15.
+    springCloudVersion = '2025.0.3'
+    // jjwt 0.12.x and the OpenSearch 2.x java client sit outside the Boot/Cloud BOMs.
+    jjwtVersion = '0.12.6'
+    opensearchJavaVersion = '2.25.0'
+}
+
+subprojects {
+    apply plugin: 'java'
+    apply plugin: 'io.spring.dependency-management'
+
+    group = 'com.dweax'
+    version = '0.0.1-SNAPSHOT'
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(21)
+        }
+    }
+
+    configurations {
+        compileOnly {
+            extendsFrom annotationProcessor
+        }
+    }
+
+    repositories {
+        mavenCentral()
+    }
+
+    dependencyManagement {
+        imports {
+            mavenBom org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES
+            mavenBom "org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}"
+        }
+    }
+
+    dependencies {
+        compileOnly 'org.projectlombok:lombok'
+        annotationProcessor 'org.projectlombok:lombok'
+
+        testImplementation 'org.springframework.boot:spring-boot-starter-test'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    }
+
+    tasks.named('test') {
+        useJUnitPlatform()
+    }
+}

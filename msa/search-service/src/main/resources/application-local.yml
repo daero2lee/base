@@ -1,0 +1,5 @@
+# local profile — run against localhost middleware (docker-compose.infra.yml). Connection hosts
+# default to localhost in application.yml.
+logging:
+  level:
+    com.dweax.search: DEBUG

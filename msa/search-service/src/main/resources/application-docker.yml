@@ -1,0 +1,8 @@
+# docker profile — runs as a container on platform-net and reaches middleware by service name.
+spring:
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
+
+app:
+  opensearch:
+    uris: ${OPENSEARCH_URIS:http://opensearch:9200}

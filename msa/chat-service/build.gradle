@@ -1,0 +1,23 @@
+// chat-service: STOMP/WebSocket chat with Redis pub/sub fan-out, MongoDB as the single store for
+// both room metadata and messages, and a RabbitMQ notification publish on each message. REST is
+// authenticated by the gateway-injected headers; the STOMP CONNECT frame carries its own JWT.
+plugins {
+    id 'org.springframework.boot'
+    id 'io.spring.dependency-management'
+}
+
+dependencies {
+    implementation project(':common')
+
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.springframework.boot:spring-boot-starter-websocket'
+    implementation 'org.springframework.boot:spring-boot-starter-data-mongodb'
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+    implementation 'org.springframework.boot:spring-boot-starter-amqp'
+}
+
+tasks.named('jar') {
+    enabled = false
+}

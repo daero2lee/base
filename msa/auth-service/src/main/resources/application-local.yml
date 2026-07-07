@@ -1,0 +1,12 @@
+# local profile — run against localhost middleware (docker-compose.infra.yml). Connection hosts
+# default to localhost in application.yml, so this profile only tweaks developer-facing settings.
+# Secrets (POSTGRES_PASSWORD, JWT_SECRET) must be supplied via environment variables (see .env).
+spring:
+  jpa:
+    properties:
+      hibernate:
+        format_sql: true
+
+logging:
+  level:
+    com.dweax.auth: DEBUG
