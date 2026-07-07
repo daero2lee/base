@@ -9,6 +9,9 @@ import com.dweax.platform.chat.repository.ChatMessageRepository;
 import com.dweax.platform.chat.repository.ChatRoomRepository;
 import com.dweax.platform.common.exception.BusinessException;
 import com.dweax.platform.common.exception.ErrorCode;
+import com.dweax.platform.notification.domain.NotificationType;
+import com.dweax.platform.notification.dto.NotificationEvent;
+import com.dweax.platform.notification.messaging.NotificationPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -24,13 +27,16 @@ public class ChatService {
     private final ChatRoomRepository chatRoomRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final RedisChatPublisher chatPublisher;
+    private final NotificationPublisher notificationPublisher;
 
     public ChatService(ChatRoomRepository chatRoomRepository,
                        ChatMessageRepository chatMessageRepository,
-                       RedisChatPublisher chatPublisher) {
+                       RedisChatPublisher chatPublisher,
+                       NotificationPublisher notificationPublisher) {
         this.chatRoomRepository = chatRoomRepository;
         this.chatMessageRepository = chatMessageRepository;
         this.chatPublisher = chatPublisher;
+        this.notificationPublisher = notificationPublisher;
     }
 
     /** Creates a chat room. */
@@ -59,6 +65,8 @@ public class ChatService {
                 new ChatMessage(roomId, senderId, senderEmail, content, Instant.now()));
         ChatMessageResponse response = ChatMessageResponse.from(saved);
         chatPublisher.publish(response);
+        notificationPublisher.publish(new NotificationEvent(
+                senderId, NotificationType.CHAT_MESSAGE, "New message in room " + roomId));
         return response;
     }
 

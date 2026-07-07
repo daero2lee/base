@@ -5,6 +5,9 @@ import com.dweax.platform.common.exception.ErrorCode;
 import com.dweax.platform.user.domain.Provider;
 import com.dweax.platform.user.domain.Role;
 import com.dweax.platform.user.domain.User;
+import com.dweax.platform.notification.domain.NotificationType;
+import com.dweax.platform.notification.dto.NotificationEvent;
+import com.dweax.platform.notification.messaging.NotificationPublisher;
 import com.dweax.platform.user.dto.UserCreateRequest;
 import com.dweax.platform.user.dto.UserResponse;
 import com.dweax.platform.user.dto.UserUpdateRequest;
@@ -20,9 +23,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final NotificationPublisher notificationPublisher;
 
-    public UserService(UserRepository userRepository) {
+    public UserService(UserRepository userRepository, NotificationPublisher notificationPublisher) {
         this.userRepository = userRepository;
+        this.notificationPublisher = notificationPublisher;
     }
 
     /**
@@ -52,8 +57,14 @@ public class UserService {
                     existing.update(nickname, null);
                     return existing;
                 })
-                .orElseGet(() -> userRepository.save(
-                        new User(email, nickname, provider, Role.USER)));
+                .orElseGet(() -> registerNewUser(email, nickname, provider));
+    }
+
+    private User registerNewUser(String email, String nickname, Provider provider) {
+        User user = userRepository.save(new User(email, nickname, provider, Role.USER));
+        notificationPublisher.publish(new NotificationEvent(
+                user.getId(), NotificationType.USER_SIGNUP, "Welcome, " + user.getNickname()));
+        return user;
     }
 
     /**

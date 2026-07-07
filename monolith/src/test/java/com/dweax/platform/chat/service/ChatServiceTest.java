@@ -7,6 +7,7 @@ import com.dweax.platform.chat.repository.ChatMessageRepository;
 import com.dweax.platform.chat.repository.ChatRoomRepository;
 import com.dweax.platform.common.exception.BusinessException;
 import com.dweax.platform.common.exception.ErrorCode;
+import com.dweax.platform.notification.messaging.NotificationPublisher;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,7 +24,9 @@ class ChatServiceTest {
     private final ChatRoomRepository roomRepository = mock(ChatRoomRepository.class);
     private final ChatMessageRepository messageRepository = mock(ChatMessageRepository.class);
     private final RedisChatPublisher publisher = mock(RedisChatPublisher.class);
-    private final ChatService chatService = new ChatService(roomRepository, messageRepository, publisher);
+    private final NotificationPublisher notificationPublisher = mock(NotificationPublisher.class);
+    private final ChatService chatService =
+            new ChatService(roomRepository, messageRepository, publisher, notificationPublisher);
 
     @Test
     void handleIncoming_persistsAndPublishes() {
