@@ -1,0 +1,22 @@
+# 환경변수 실값 — 절대 커밋 금지
+.env
+*.env
+!.env.example
+
+# Gradle / Java (이후 monolith, msa 작업용)
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+*.class
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 로그
+*.log
