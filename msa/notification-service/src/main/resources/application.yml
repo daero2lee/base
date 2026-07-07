@@ -1,0 +1,40 @@
+spring:
+  application:
+    name: notification-service
+  docker:
+    compose:
+      enabled: false
+
+  # Shares the `user` database (spec permits sharing it or using a dedicated schema); the
+  # notifications table is created independently by Hibernate ddl-auto.
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${NOTIFICATION_DB:user}
+    username: ${POSTGRES_USER:platform}
+    password: ${POSTGRES_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:platform}
+    password: ${RABBITMQ_PASSWORD}
+
+server:
+  port: 8084
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+  endpoint:
+    health:
+      show-details: when_authorized
