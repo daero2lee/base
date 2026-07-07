@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Platform Chat — Test Client</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+        fieldset { margin-bottom: 1rem; }
+        label { display: inline-block; min-width: 90px; }
+        input[type=text] { width: 380px; }
+        #log { border: 1px solid #ccc; height: 300px; overflow-y: auto; padding: .5rem; background: #fafafa; }
+        .msg { margin: .2rem 0; }
+        .meta { color: #888; font-size: .8em; }
+        .status { color: #06c; font-style: italic; }
+        button { padding: .3rem .8rem; }
+    </style>
+</head>
+<body>
+<h1>Platform Chat — Test Client</h1>
+<p>Manual smoke-test page for the STOMP/WebSocket chat. Paste a JWT access token, pick a room id
+    (create one via <code>POST /api/chat/rooms</code>), connect, then exchange messages between two tabs.</p>
+
+<fieldset>
+    <legend>Connection</legend>
+    <div><label for="token">Access token</label><input type="text" id="token" placeholder="JWT access token"></div>
+    <div><label for="roomId">Room id</label><input type="text" id="roomId" value="1"></div>
+    <div style="margin-top:.5rem">
+        <button id="connectBtn">Connect</button>
+        <button id="disconnectBtn" disabled>Disconnect</button>
+    </div>
+</fieldset>
+
+<fieldset>
+    <legend>Send message</legend>
+    <div><label for="message">Message</label><input type="text" id="message" placeholder="Type a message"></div>
+    <div style="margin-top:.5rem"><button id="sendBtn" disabled>Send</button></div>
+</fieldset>
+
+<h3>Log</h3>
+<div id="log"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7/bundles/stomp.umd.min.js"></script>
+<script>
+    let client = null;
+    const logEl = document.getElementById('log');
+
+    function log(text, cls) {
+        const div = document.createElement('div');
+        div.className = cls || 'msg';
+        div.textContent = text;
+        logEl.appendChild(div);
+        logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function setConnected(connected) {
+        document.getElementById('connectBtn').disabled = connected;
+        document.getElementById('disconnectBtn').disabled = !connected;
+        document.getElementById('sendBtn').disabled = !connected;
+    }
+
+    document.getElementById('connectBtn').addEventListener('click', () => {
+        const token = document.getElementById('token').value.trim();
+        const roomId = document.getElementById('roomId').value.trim();
+        if (!token || !roomId) {
+            log('Token and room id are required.', 'status');
+            return;
+        }
+        client = new StompJs.Client({
+            webSocketFactory: () => new SockJS('/ws'),
+            connectHeaders: { Authorization: 'Bearer ' + token },
+            onConnect: () => {
+                setConnected(true);
+                log('Connected. Subscribed to /topic/chat/' + roomId, 'status');
+                client.subscribe('/topic/chat/' + roomId, (frame) => {
+                    const m = JSON.parse(frame.body);
+                    log(m.senderEmail + ': ' + m.content);
+                    const meta = document.createElement('div');
+                    meta.className = 'meta';
+                    meta.textContent = '  #' + m.id + ' @ ' + m.sentAt;
+                    logEl.appendChild(meta);
+                });
+            },
+            onStompError: (frame) => log('STOMP error: ' + frame.headers['message'], 'status'),
+            onWebSocketClose: () => { setConnected(false); log('Disconnected.', 'status'); }
+        });
+        client.activate();
+    });
+
+    document.getElementById('disconnectBtn').addEventListener('click', () => {
+        if (client) { client.deactivate(); }
+    });
+
+    document.getElementById('sendBtn').addEventListener('click', () => {
+        const roomId = document.getElementById('roomId').value.trim();
+        const input = document.getElementById('message');
+        const content = input.value.trim();
+        if (!content) { return; }
+        client.publish({ destination: '/app/chat/' + roomId, body: JSON.stringify({ content: content }) });
+        input.value = '';
+    });
+</script>
+</body>
+</html>

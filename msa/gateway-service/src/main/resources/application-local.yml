@@ -1,0 +1,6 @@
+# local profile — routes to the downstream services on localhost. Service URIs default to
+# localhost in application.yml, so this profile only raises log verbosity. JWT_SECRET must be
+# supplied via an environment variable (see .env).
+logging:
+  level:
+    com.dweax.gateway: DEBUG
