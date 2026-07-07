@@ -54,3 +54,40 @@ base/
 - `docs/01-infra-spec.md` — 인프라 docker-compose 명세
 - `docs/02-monolith-spec.md` — 모놀리틱 프로젝트 명세
 - `docs/03-msa-spec.md` — MSA 프로젝트 명세
+
+## 공용 인프라 실행
+
+인프라는 **단일 구성**과 **이중화(HA) 구성** 두 벌이다. 두 구성은 포트/네트워크(`platform-net`)를
+공유하므로 **동시에 띄우지 않는다**. 볼륨 이름은 `ha-*` 로 분리되어 데이터는 섞이지 않는다.
+
+```bash
+# 0) 최초 1회: 환경변수 파일 준비 (실값은 커밋되지 않는다)
+cp .env.example .env   # 그리고 비밀번호/erlang cookie 값을 채운다
+
+# ── 단일 구성 (평소 개발용) ──
+docker compose -f docker-compose.infra.yml up -d
+docker compose -f docker-compose.infra.yml ps        # 전 컨테이너 healthy 확인
+docker compose -f docker-compose.infra.yml down      # 정지 (볼륨 유지)
+
+# ── 이중화(HA) 구성 (레플리케이션/페일오버 검증용) ──
+docker compose -f docker-compose.infra.yml down      # 단일 구성을 먼저 내리고
+docker compose -f docker-compose.infra-ha.yml up -d
+docker compose -f docker-compose.infra-ha.yml down
+```
+
+### 서비스별 접속 정보
+
+| 서비스 | 단일 구성 | HA 구성 |
+|---|---|---|
+| PostgreSQL | `localhost:5432` | primary `:5432`, replica(read-only) `:5433` |
+| MongoDB | `localhost:27017` | `mongodb://mongo-primary:27017,mongo-secondary:27018/chat?replicaSet=rs0` (arbiter `:27019`) |
+| Redis | `localhost:6379` (standalone) | Sentinel: master `:6379`, replica `:6380`/`:6381`, sentinel `:26379~26381`, master 이름 `platform-master`, quorum 2 |
+| RabbitMQ | AMQP `:5672`, UI `:15672` | 3노드 클러스터, node-1 만 `:5672`/`:15672` 노출, 기본 큐 타입 quorum |
+| Kafka | 내부 `kafka:9092`, 호스트 `localhost:9094` | 내부 `kafka-{1,2,3}:9092`, 호스트 `localhost:9094/9095/9096`, RF 3 / min.insync.replicas 2 |
+| OpenSearch | `localhost:9200` (single-node) | `localhost:9200`(node-1) + `:9201`(node-2) 2노드 클러스터 |
+| Dashboards | `localhost:5601` | `localhost:5601` |
+
+### 앱의 단일 ↔ HA 전환
+
+앱(`monolith`/`msa`)은 접속 정보를 전부 환경변수로 받으므로, compose 의 `environment` 값만 교체하면 된다.
+Redis 만 접속 방식이 달라 `REDIS_MODE=standalone|sentinel` 로 선택한다 (단일=standalone, HA=sentinel).

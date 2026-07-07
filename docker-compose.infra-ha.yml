@@ -1,0 +1,571 @@
+# 공용 인프라 — 이중화(HA) 구성 (레플리케이션/페일오버 검증용)
+# 기동:  docker compose -f docker-compose.infra-ha.yml up -d
+# 정지:  docker compose -f docker-compose.infra-ha.yml down
+# 단일 구성(docker-compose.infra.yml)과 동시에 띄우지 않는다. 볼륨 이름은 ha-* 로 분리.
+
+name: platform-infra-ha
+
+networks:
+  platform-net:
+    name: platform-net
+    driver: bridge
+
+volumes:
+  ha-pg-primary-data:
+  ha-pg-replica-data:
+  ha-mongo-primary-data:
+  ha-mongo-secondary-data:
+  ha-mongo-arbiter-data:
+  ha-redis-master-data:
+  ha-redis-replica-1-data:
+  ha-redis-replica-2-data:
+  ha-rabbitmq-1-data:
+  ha-rabbitmq-2-data:
+  ha-rabbitmq-3-data:
+  ha-kafka-1-data:
+  ha-kafka-2-data:
+  ha-kafka-3-data:
+  ha-opensearch-1-data:
+  ha-opensearch-2-data:
+
+services:
+  # ─────────────────────────── PostgreSQL (primary + replica) ───────────────────────────
+  postgres-primary:
+    image: bitnamilegacy/postgresql:16.6.0
+    container_name: postgres-primary
+    restart: unless-stopped
+    environment:
+      POSTGRESQL_REPLICATION_MODE: master
+      POSTGRESQL_REPLICATION_USER: ${POSTGRES_REPLICATION_USER}
+      POSTGRESQL_REPLICATION_PASSWORD: ${POSTGRES_REPLICATION_PASSWORD}
+      POSTGRESQL_USERNAME: ${POSTGRES_USER}
+      POSTGRESQL_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRESQL_DATABASE: ${POSTGRES_DB}
+      POSTGRESQL_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - ha-pg-primary-data:/bitnami/postgresql
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - platform-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  postgres-replica:
+    image: bitnamilegacy/postgresql:16.6.0
+    container_name: postgres-replica
+    restart: unless-stopped
+    environment:
+      POSTGRESQL_REPLICATION_MODE: slave
+      POSTGRESQL_REPLICATION_USER: ${POSTGRES_REPLICATION_USER}
+      POSTGRESQL_REPLICATION_PASSWORD: ${POSTGRES_REPLICATION_PASSWORD}
+      POSTGRESQL_MASTER_HOST: postgres-primary
+      POSTGRESQL_MASTER_PORT_NUMBER: 5432
+      POSTGRESQL_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRESQL_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5433:5432"
+    volumes:
+      - ha-pg-replica-data:/bitnami/postgresql
+    networks:
+      - platform-net
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # ─────────────────────── MongoDB replica set (rs0: primary/secondary/arbiter) ───────────────────────
+  mongo-primary:
+    image: mongo:8
+    container_name: mongo-primary
+    restart: unless-stopped
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--port", "27017"]
+    ports:
+      - "27017:27017"
+    volumes:
+      - ha-mongo-primary-data:/data/db
+    networks:
+      - platform-net
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --port 27017 --eval \"db.adminCommand('ping').ok\" | grep -q 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  mongo-secondary:
+    image: mongo:8
+    container_name: mongo-secondary
+    restart: unless-stopped
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--port", "27018"]
+    ports:
+      - "27018:27018"
+    volumes:
+      - ha-mongo-secondary-data:/data/db
+    networks:
+      - platform-net
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --port 27018 --eval \"db.adminCommand('ping').ok\" | grep -q 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  mongo-arbiter:
+    image: mongo:8
+    container_name: mongo-arbiter
+    restart: unless-stopped
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--port", "27019"]
+    ports:
+      - "27019:27019"
+    volumes:
+      - ha-mongo-arbiter-data:/data/db
+    networks:
+      - platform-net
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --port 27019 --eval \"db.adminCommand('ping').ok\" | grep -q 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  mongo-init:
+    image: mongo:8
+    container_name: mongo-init
+    restart: "no"
+    networks:
+      - platform-net
+    depends_on:
+      mongo-primary:
+        condition: service_healthy
+      mongo-secondary:
+        condition: service_healthy
+      mongo-arbiter:
+        condition: service_healthy
+    command:
+      - bash
+      - -c
+      - |
+        until mongosh --quiet --host mongo-primary --port 27017 --eval 'db.adminCommand("ping").ok' | grep -q 1; do
+          echo "waiting for mongo-primary..."; sleep 2
+        done
+        mongosh --quiet --host mongo-primary --port 27017 --eval '
+          try {
+            rs.status();
+            print("replica set already initiated");
+          } catch (e) {
+            print("initiating replica set rs0");
+            rs.initiate({
+              _id: "rs0",
+              members: [
+                { _id: 0, host: "mongo-primary:27017", priority: 2 },
+                { _id: 1, host: "mongo-secondary:27018", priority: 1 },
+                { _id: 2, host: "mongo-arbiter:27019", arbiterOnly: true }
+              ]
+            });
+          }'
+
+  # ─────────────────────────── Redis Sentinel (master + 2 replica + 3 sentinel) ───────────────────────────
+  redis-master:
+    image: redis:7-alpine
+    container_name: redis-master
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--port", "6379"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - ha-redis-master-data:/data
+    networks:
+      - platform-net
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -p 6379 ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  redis-replica-1:
+    image: redis:7-alpine
+    container_name: redis-replica-1
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--port", "6380", "--replicaof", "redis-master", "6379", "--replica-announce-ip", "redis-replica-1", "--replica-announce-port", "6380"]
+    ports:
+      - "6380:6380"
+    volumes:
+      - ha-redis-replica-1-data:/data
+    networks:
+      - platform-net
+    depends_on:
+      redis-master:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -p 6380 ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  redis-replica-2:
+    image: redis:7-alpine
+    container_name: redis-replica-2
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--port", "6381", "--replicaof", "redis-master", "6379", "--replica-announce-ip", "redis-replica-2", "--replica-announce-port", "6381"]
+    ports:
+      - "6381:6381"
+    volumes:
+      - ha-redis-replica-2-data:/data
+    networks:
+      - platform-net
+    depends_on:
+      redis-master:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -p 6381 ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  sentinel-1:
+    image: redis:7-alpine
+    container_name: sentinel-1
+    restart: unless-stopped
+    command: ["sh", "-c", "cp /etc/redis/sentinel.conf /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf --port 26379"]
+    ports:
+      - "26379:26379"
+    volumes:
+      - ./docker/redis/sentinel.conf:/etc/redis/sentinel.conf:ro
+    networks:
+      - platform-net
+    depends_on:
+      redis-master:
+        condition: service_healthy
+      redis-replica-1:
+        condition: service_healthy
+      redis-replica-2:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -p 26379 ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  sentinel-2:
+    image: redis:7-alpine
+    container_name: sentinel-2
+    restart: unless-stopped
+    command: ["sh", "-c", "cp /etc/redis/sentinel.conf /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf --port 26380"]
+    ports:
+      - "26380:26380"
+    volumes:
+      - ./docker/redis/sentinel.conf:/etc/redis/sentinel.conf:ro
+    networks:
+      - platform-net
+    depends_on:
+      redis-master:
+        condition: service_healthy
+      redis-replica-1:
+        condition: service_healthy
+      redis-replica-2:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -p 26380 ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  sentinel-3:
+    image: redis:7-alpine
+    container_name: sentinel-3
+    restart: unless-stopped
+    command: ["sh", "-c", "cp /etc/redis/sentinel.conf /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf --port 26381"]
+    ports:
+      - "26381:26381"
+    volumes:
+      - ./docker/redis/sentinel.conf:/etc/redis/sentinel.conf:ro
+    networks:
+      - platform-net
+    depends_on:
+      redis-master:
+        condition: service_healthy
+      redis-replica-1:
+        condition: service_healthy
+      redis-replica-2:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -p 26381 ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ─────────────────────────── RabbitMQ 3노드 클러스터 ───────────────────────────
+  rabbitmq-1:
+    image: rabbitmq:4-management
+    container_name: rabbitmq-1
+    hostname: rabbitmq-1
+    restart: unless-stopped
+    environment:
+      RABBITMQ_ERLANG_COOKIE: ${RABBITMQ_ERLANG_COOKIE}
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - ha-rabbitmq-1-data:/var/lib/rabbitmq
+      - ./docker/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+    networks:
+      - platform-net
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+
+  rabbitmq-2:
+    image: rabbitmq:4-management
+    container_name: rabbitmq-2
+    hostname: rabbitmq-2
+    restart: unless-stopped
+    environment:
+      RABBITMQ_ERLANG_COOKIE: ${RABBITMQ_ERLANG_COOKIE}
+    volumes:
+      - ha-rabbitmq-2-data:/var/lib/rabbitmq
+      - ./docker/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+    networks:
+      - platform-net
+    depends_on:
+      rabbitmq-1:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+
+  rabbitmq-3:
+    image: rabbitmq:4-management
+    container_name: rabbitmq-3
+    hostname: rabbitmq-3
+    restart: unless-stopped
+    environment:
+      RABBITMQ_ERLANG_COOKIE: ${RABBITMQ_ERLANG_COOKIE}
+    volumes:
+      - ha-rabbitmq-3-data:/var/lib/rabbitmq
+      - ./docker/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+    networks:
+      - platform-net
+    depends_on:
+      rabbitmq-1:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+
+  # ─────────────────────────── Kafka 3브로커 KRaft 클러스터 ───────────────────────────
+  kafka-1:
+    image: apache/kafka:3.9.1
+    container_name: kafka-1
+    restart: unless-stopped
+    ports:
+      - "9094:9094"
+    environment:
+      CLUSTER_ID: Oto6RVRgQDyKCzWMOM7pMw
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-1:9093,2@kafka-2:9093,3@kafka-3:9093
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,HOST://:9094
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka-1:9092,HOST://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+      KAFKA_MIN_INSYNC_REPLICAS: 2
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    volumes:
+      - ha-kafka-1-data:/var/lib/kafka/data
+    networks:
+      - platform-net
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 6
+      start_period: 40s
+
+  kafka-2:
+    image: apache/kafka:3.9.1
+    container_name: kafka-2
+    restart: unless-stopped
+    ports:
+      - "9095:9095"
+    environment:
+      CLUSTER_ID: Oto6RVRgQDyKCzWMOM7pMw
+      KAFKA_NODE_ID: 2
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-1:9093,2@kafka-2:9093,3@kafka-3:9093
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,HOST://:9095
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka-2:9092,HOST://localhost:9095
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+      KAFKA_MIN_INSYNC_REPLICAS: 2
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    volumes:
+      - ha-kafka-2-data:/var/lib/kafka/data
+    networks:
+      - platform-net
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 6
+      start_period: 40s
+
+  kafka-3:
+    image: apache/kafka:3.9.1
+    container_name: kafka-3
+    restart: unless-stopped
+    ports:
+      - "9096:9096"
+    environment:
+      CLUSTER_ID: Oto6RVRgQDyKCzWMOM7pMw
+      KAFKA_NODE_ID: 3
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-1:9093,2@kafka-2:9093,3@kafka-3:9093
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,HOST://:9096
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka-3:9092,HOST://localhost:9096
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+      KAFKA_MIN_INSYNC_REPLICAS: 2
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    volumes:
+      - ha-kafka-3-data:/var/lib/kafka/data
+    networks:
+      - platform-net
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 6
+      start_period: 40s
+
+  # ─────────────────────────── OpenSearch 2노드 클러스터 + Dashboards ───────────────────────────
+  opensearch-1:
+    image: opensearchproject/opensearch:2.19.1
+    container_name: opensearch-1
+    restart: unless-stopped
+    environment:
+      - cluster.name=platform-opensearch
+      - node.name=opensearch-1
+      - discovery.seed_hosts=opensearch-1,opensearch-2
+      - cluster.initial_cluster_manager_nodes=opensearch-1,opensearch-2
+      - DISABLE_SECURITY_PLUGIN=true
+      - DISABLE_INSTALL_DEMO_CONFIG=true
+      - bootstrap.memory_lock=true
+      - OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    ports:
+      - "9200:9200"
+    volumes:
+      - ha-opensearch-1-data:/usr/share/opensearch/data
+    networks:
+      - platform-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+
+  opensearch-2:
+    image: opensearchproject/opensearch:2.19.1
+    container_name: opensearch-2
+    restart: unless-stopped
+    environment:
+      - cluster.name=platform-opensearch
+      - node.name=opensearch-2
+      - discovery.seed_hosts=opensearch-1,opensearch-2
+      - cluster.initial_cluster_manager_nodes=opensearch-1,opensearch-2
+      - DISABLE_SECURITY_PLUGIN=true
+      - DISABLE_INSTALL_DEMO_CONFIG=true
+      - bootstrap.memory_lock=true
+      - OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    ports:
+      - "9201:9200"
+    volumes:
+      - ha-opensearch-2-data:/usr/share/opensearch/data
+    networks:
+      - platform-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+
+  opensearch-dashboards:
+    image: opensearchproject/opensearch-dashboards:2.19.1
+    container_name: opensearch-dashboards-ha
+    restart: unless-stopped
+    environment:
+      - 'OPENSEARCH_HOSTS=["http://opensearch-1:9200","http://opensearch-2:9200"]'
+      - DISABLE_SECURITY_DASHBOARDS_PLUGIN=true
+    ports:
+      - "5601:5601"
+    networks:
+      - platform-net
+    depends_on:
+      opensearch-1:
+        condition: service_healthy
+      opensearch-2:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:5601/api/status >/dev/null || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
