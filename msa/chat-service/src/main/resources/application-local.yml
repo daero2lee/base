@@ -1,0 +1,6 @@
+# local profile — run against localhost middleware (docker-compose.infra.yml). Connection hosts
+# default to localhost in application.yml. Secrets (RABBITMQ_PASSWORD, JWT_SECRET) come from
+# environment variables (see .env).
+logging:
+  level:
+    com.dweax.chat: DEBUG

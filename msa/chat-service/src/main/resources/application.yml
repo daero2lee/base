@@ -1,0 +1,40 @@
+spring:
+  application:
+    name: chat-service
+  docker:
+    compose:
+      enabled: false
+
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/chat}
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:platform}
+    password: ${RABBITMQ_PASSWORD}
+
+server:
+  port: 8083
+
+app:
+  # Redis connection is built programmatically in RedisConfig (standalone|sentinel).
+  redis:
+    mode: ${REDIS_MODE:standalone}
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
+    sentinel:
+      master: ${REDIS_SENTINEL_MASTER:platform-master}
+      nodes: ${REDIS_SENTINEL_NODES:}
+  jwt:
+    secret: ${JWT_SECRET}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+  endpoint:
+    health:
+      show-details: when_authorized
