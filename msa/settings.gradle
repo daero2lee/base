@@ -2,3 +2,4 @@ rootProject.name = 'msa'
 
 include 'common'
 include 'auth-service'
+include 'user-service'
