@@ -1,0 +1,29 @@
+// Shared library module: response envelope, error model, event DTOs, JWT parsing and the thin
+// header-based authentication glue reused by the servlet services. The Spring Boot plugin is
+// deliberately NOT applied, so this builds a plain library jar (no bootJar).
+//
+// Spring web/servlet types are compile-only: the servlet services bring them at runtime via
+// spring-boot-starter-web, while the reactive gateway depends on `common` only for the pure
+// classes (ApiResponse, JwtParser, event DTOs) and never loads the servlet glue.
+plugins {
+    id 'java-library'
+}
+
+dependencies {
+    // JWT parsing/validation (issuing lives in auth-service). Exposed to consumers via `api`.
+    api "io.jsonwebtoken:jjwt-api:${jjwtVersion}"
+    runtimeOnly "io.jsonwebtoken:jjwt-impl:${jjwtVersion}"
+    runtimeOnly "io.jsonwebtoken:jjwt-jackson:${jjwtVersion}"
+
+    // Jackson annotations for the response envelope (@JsonInclude); databind is provided by consumers.
+    api 'com.fasterxml.jackson.core:jackson-annotations'
+
+    // Servlet web glue — provided at runtime by the consuming servlet service, never leaked to
+    // the reactive gateway.
+    compileOnly 'org.springframework.boot:spring-boot-starter-web'
+    compileOnly 'jakarta.servlet:jakarta.servlet-api'
+
+    // ErrorCode references org.springframework.http.HttpStatus; provide spring-web to the tests
+    // since the compile-only web dependency is not on the test classpath.
+    testImplementation 'org.springframework:spring-web'
+}
