@@ -1,0 +1,56 @@
+# Platform Base Code
+
+플랫폼 개발에 재사용할 Spring Boot 베이스 코드 저장소.
+동일한 기술 스택을 **모놀리틱**과 **MSA** 두 가지 아키텍처로 구현한다.
+
+## 기술 스택
+
+| 구분 | 선택 |
+|---|---|
+| Language / JDK | Java 21 |
+| Framework | Spring Boot 3.5.x (최신 패치) |
+| Build | Gradle (Groovy DSL) |
+| ORM | Spring Data JPA + PostgreSQL |
+| 인증 | OAuth2 (소셜 로그인) + JWT (access/refresh) |
+| 실시간 | WebSocket (STOMP) 채팅 |
+| Cache / PubSub | Redis |
+| Message Broker | RabbitMQ (알림), Kafka (이벤트 스트림) |
+| 검색 | OpenSearch |
+| NoSQL | MongoDB (채팅 메시지 저장) |
+
+## 최종 디렉토리 구조 (작업 완료 후)
+
+```
+base/
+├── docker-compose.infra.yml      # 공용 인프라 — 단일 구성 (평소 개발용)
+├── docker-compose.infra-ha.yml   # 공용 인프라 — 이중화 구성 (PG primary/replica, Mongo RS, Redis Sentinel, RabbitMQ·Kafka 클러스터, OpenSearch 2노드)
+├── monolith/                  # 단일 Spring Boot 앱 — 전체 스택 통합
+│   ├── docker-compose.yml     # infra include + 앱 컨테이너
+│   └── src/...
+└── msa/                       # Gradle 멀티모듈 — 도메인별 서비스 분리
+    ├── docker-compose.yml     # infra include + 전체 서비스 컨테이너
+    ├── common/                # 공유 모듈 (DTO, JWT 유틸, 공통 설정)
+    ├── gateway-service/       # Spring Cloud Gateway, JWT 검증 (8080)
+    ├── auth-service/          # OAuth2 로그인, JWT 발급 (8081)
+    ├── user-service/          # JPA CRUD, PostgreSQL (8082)
+    ├── chat-service/          # WebSocket/STOMP + Redis pub/sub + MongoDB (8083)
+    ├── notification-service/  # RabbitMQ consumer (8084)
+    └── search-service/        # Kafka consumer → OpenSearch 색인/검색 (8085)
+```
+
+## 작업 진행 방법 (Opus 세션에 지시)
+
+작업은 3단계로 나뉘어 있고, 각 단계의 프롬프트가 `prompts/`에 준비되어 있다.
+**순서대로** 새 Claude Code 세션(또는 이어서)에 프롬프트 파일 내용을 전달하면 된다.
+
+1. `prompts/01-infra-task.md` — 공용 인프라 docker-compose 작성
+2. `prompts/02-monolith-task.md` — 모놀리틱 베이스 코드 작성
+3. `prompts/03-msa-task.md` — MSA 베이스 코드 작성
+
+각 프롬프트는 상세 명세(`docs/`)를 참조하며, 완료 기준(빌드/기동/스모크 테스트)이 명시되어 있다.
+
+## 상세 명세
+
+- `docs/01-infra-spec.md` — 인프라 docker-compose 명세
+- `docs/02-monolith-spec.md` — 모놀리틱 프로젝트 명세
+- `docs/03-msa-spec.md` — MSA 프로젝트 명세
