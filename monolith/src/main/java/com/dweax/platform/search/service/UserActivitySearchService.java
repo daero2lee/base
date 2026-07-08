@@ -54,12 +54,11 @@ public class UserActivitySearchService {
         }
     }
 
-    /** Indexes a single activity event, keyed by user id. */
+    /** Indexes a single activity event as its own document with an auto-generated id. */
     public void index(UserActivityEvent event) {
         try {
             client.index(i -> i
                     .index(index)
-                    .id(String.valueOf(event.userId()))
                     .document(event));
         } catch (IOException ex) {
             throw new IllegalStateException("Failed to index user activity for user " + event.userId(), ex);

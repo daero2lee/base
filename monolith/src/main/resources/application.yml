@@ -29,6 +29,10 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:platform}
     password: ${RABBITMQ_PASSWORD}
+    listener:
+      simple:
+        # Do not requeue failed deliveries; they dead-letter to platform.notification.dlx (see RabbitConfig).
+        default-requeue-rejected: false
 
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
@@ -39,8 +43,9 @@ spring:
       group-id: ${KAFKA_CONSUMER_GROUP:platform-monolith}
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
       properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
         spring.json.trusted.packages: com.dweax.platform.*
     listener:
       missing-topics-fatal: false

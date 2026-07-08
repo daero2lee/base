@@ -40,6 +40,8 @@ spring:
 
 server:
   port: 8081
+  # Honor the gateway's X-Forwarded-* headers so OAuth2 redirect URIs are built with the external (gateway) address.
+  forward-headers-strategy: framework
 
 # Application-specific settings (read by @ConfigurationProperties / @Value beans).
 app:

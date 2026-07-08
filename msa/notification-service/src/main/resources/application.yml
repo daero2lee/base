@@ -26,6 +26,10 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:platform}
     password: ${RABBITMQ_PASSWORD}
+    listener:
+      simple:
+        # Do not requeue failed deliveries; they dead-letter to platform.notification.dlx (see RabbitConfig).
+        default-requeue-rejected: false
 
 server:
   port: 8084
